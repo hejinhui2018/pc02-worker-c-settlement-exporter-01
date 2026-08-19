@@ -83,12 +83,6 @@ func (s *Service) RunBatch(ctx context.Context, batchID string, pageSize int) (m
 		return model.Batch{}, err
 	}
 	s.record(batchID, "run_batch_started", fmt.Sprintf("next=%d", state.Checkpoint.NextOffset))
-	existingSegments, err := s.Exporter.DurableSegments(batchID)
-	if err != nil {
-		_, _ = s.Batches.MarkFailed(batchID, err.Error())
-		s.record(batchID, "run_batch_failed", err.Error())
-		return model.Batch{}, err
-	}
 	res, err := s.Exporter.Run(ctx, state.Batch, state.Checkpoint, pageSize)
 	if err != nil {
 		if err := ctx.Err(); err != nil {
@@ -100,7 +94,7 @@ func (s *Service) RunBatch(ctx context.Context, batchID string, pageSize int) (m
 		s.record(batchID, "run_batch_failed", err.Error())
 		return model.Batch{}, err
 	}
-	segments := append(existingSegments, res.Segments...)
+	segments := res.Segments
 	sort.Slice(segments, func(i, j int) bool {
 		if segments[i].FromOffset == segments[j].FromOffset {
 			return segments[i].ToOffset < segments[j].ToOffset
