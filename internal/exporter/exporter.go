@@ -44,6 +44,21 @@ func (e Engine) Run(ctx context.Context, batch model.Batch, cp model.Checkpoint,
 		return Result{}, err
 	}
 	res := Result{Next: cp.NextOffset}
+
+	// Carry forward durable segments written by a previous (possibly
+	// cancelled) run so the publisher receives the complete segment set.
+	// Only segments fully below the checkpoint's NextOffset are included;
+	// segments at or beyond NextOffset are (re)processed by the loop below.
+	existing, err := e.DurableSegments(batch.ID)
+	if err != nil {
+		return Result{}, err
+	}
+	for _, seg := range existing {
+		if seg.ToOffset < cp.NextOffset {
+			res.Segments = append(res.Segments, seg)
+		}
+	}
+
 	current := cp.NextOffset
 	for current <= batch.EndOffset {
 		if err := ctx.Err(); err != nil {
